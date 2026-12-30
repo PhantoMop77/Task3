@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard | DevTech</title>
+    <link rel="icon" href="assets/logo.svg">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main>
+        <h1>Admin Dashboard</h1>
+        <section>
+            <p><button type="button" onclick="deleteAll()">Delete all data</button></p>
+            <p id="empty">No applications yet.</p>
+            <div class="wrap">
+                <table>
+                    <thead>
+                        <tr><th>ID</th><th>Name</th><th>Email</th><th>Phone</th><th>College</th><th>Domain</th><th>Resume</th><th>Status</th></tr>
+                    </thead>
+                    <tbody id="rows"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+    <script>
+        const KEY = "applications";
+        const load = () => JSON.parse(localStorage.getItem(KEY) || "[]");
+
+        function openDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open("devtech", 1);
+                request.onupgradeneeded = () => request.result.createObjectStore("resumes");
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        async function getResume(id) {
+            const db = await openDB();
+            return new Promise((resolve, reject) => {
+                const request = db.transaction("resumes").objectStore("resumes").get(id);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        function render() {
+            const list = load();
+            const rows = document.getElementById("rows");
+            rows.textContent = "";
+            document.getElementById("empty").hidden = list.length > 0;
+
+            list.forEach(app => {
+                const tr = rows.insertRow();
+                [app.id, app.name, app.email, app.phone, app.college, app.domain]
+                    .forEach(value => tr.insertCell().textContent = value);
+
+                const link = document.createElement("a");
+                link.download = app.resumeName;
+                link.textContent = "Download";
+                tr.insertCell().append(link);
+
+                if (app.resume) {
+                    link.href = app.resume;
+                } else {
+                    getResume(app.id).then(file => {
+                        if (file) link.href = URL.createObjectURL(file);
+                        else link.textContent = "Not found";
+                    });
+                }
+
+                const select = document.createElement("select");
+                select.setAttribute("aria-label", "Status for " + app.id);
+                ["Pending", "Under Review", "Shortlisted", "Selected", "Rejected"]
+                    .forEach(s => select.add(new Option(s)));
+                select.value = app.status;
+                select.onchange = () => {
+                    const latest = load();
+                    latest.find(a => a.id === app.id).status = select.value;
+                    localStorage.setItem(KEY, JSON.stringify(latest));
+                };
+                tr.insertCell().append(select);
+            });
+        }
+
+        async function deleteAll() {
+            if (!confirm("Delete all applications and resumes? This cannot be undone.")) return;
+
+            const db = await openDB();
+            const tx = db.transaction("resumes", "readwrite");
+            tx.objectStore("resumes").clear();
+            tx.oncomplete = () => {
+                localStorage.clear();
+                render();
+            };
+            tx.onabort = () => alert("Could not delete the data. Try again.");
+        }
+
+        window.addEventListener("storage", render);
+        render();
+    </script>
+</body>
+</html>

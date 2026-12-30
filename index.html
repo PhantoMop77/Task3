@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Internship Registration Portal | DevTech</title>
+    <link rel="icon" href="assets/logo.svg">
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <header class="top">
+        <a class="logo" href="index.html"><img src="assets/logo.png" alt="Daksh Shah logo"></a>
+        <nav>
+            <ul>
+                <li><a href="#register">Register</a></li>
+                <li><a href="#Status">Status</a></li>
+            </ul>
+        </nav>
+    </header>
+    <main>
+        <h1>Internship Registration Portal | DevTech</h1>
+        <section id="register">
+            <h2>Student Registration form</h2>
+            <form id="form">
+                <fieldset>
+                    <legend>Student Information</legend>
+                    <label for="n">Name : </label><input id="n" name="name" required placeholder="Your name"><br><br>
+                    <label for="e">Email : </label><input id="e" type="email" name="email" required
+                        placeholder="you@example.com"><br><br>
+                    <label for="p">Phone : </label><input id="p" type="tel" name="phone" pattern="[0-9]{10}"
+                        placeholder="10 digits">
+                </fieldset>
+                <fieldset>
+                    <legend>Education and domain</legend>
+                    <label for="c">College : </label><input id="c" name="college"><br><br>
+                    <label for="d">Domain : </label>
+                    <select id="d" name="domain">
+                        <option>Full Stack</option>
+                        <option>Data Analytics</option>
+                        <option>AI/ML</option>
+                    </select><br><br>
+                    <label for="resume">Upload Resume (PDF, up to 10 MB):</label>
+                    <input type="file" id="resume" accept=".pdf,application/pdf" required>
+                </fieldset>
+                <button type="submit">Submit</button> <button type="reset">Reset form</button>
+            </form>
+            <p id="msg" role="status" style="text-align:center"></p>
+        </section>
+        <hr>
+        <section id="Status" style="text-align:center">
+            <h2>Your form status</h2>
+            <label for="sid">Application ID : </label><input id="sid">
+            <button type="button" onclick="showStatus()">Check status</button>
+            <p id="result" role="status"></p>
+        </section>
+    </main>
+    <script>
+        const KEY = "applications";
+
+        function load() {
+            return JSON.parse(localStorage.getItem(KEY) || "[]");
+        }
+
+        function openDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open("devtech", 1);
+                request.onupgradeneeded = () => request.result.createObjectStore("resumes");
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        async function saveResume(id, file) {
+            const db = await openDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction("resumes", "readwrite");
+                tx.objectStore("resumes").put(file, id);
+                tx.oncomplete = () => resolve();
+                tx.onabort = () => reject(tx.error);
+            });
+        }
+
+        function generateId() {
+            let id;
+            do {
+                id = String(Math.floor(10000000 + Math.random() * 90000000));
+            } while (load().some(a => a.id === id));
+            return id;
+        }
+
+        const form = document.getElementById("form");
+        const msg = document.getElementById("msg");
+        const sid = document.getElementById("sid");
+
+        form.addEventListener("submit", async function (event) {
+            event.preventDefault();
+
+            const file = document.getElementById("resume").files[0];
+
+            if (!file.name.toLowerCase().endsWith(".pdf") || file.size > 10 * 1024 * 1024) {
+                msg.textContent = "Choose a PDF file up to 10 MB.";
+                return;
+            }
+
+            const id = generateId();
+
+            const student = {
+                id: id,
+                name: document.getElementById("n").value,
+                email: document.getElementById("e").value,
+                phone: document.getElementById("p").value,
+                college: document.getElementById("c").value,
+                domain: document.getElementById("d").value,
+                status: "Pending",
+                resumeName: file.name
+            };
+
+            try {
+                await saveResume(id, file);
+                const list = load();
+                list.push(student);
+                localStorage.setItem(KEY, JSON.stringify(list));
+            } catch (error) {
+                msg.textContent = "Not submitted: could not save your application.";
+                return;
+            }
+
+            form.reset();
+            msg.textContent = "Submitted. Your Application ID is " + id;
+            sid.value = id;
+            showStatus();
+        });
+
+        function showStatus() {
+            const id = sid.value.trim().toUpperCase();
+            const result = document.getElementById("result");
+
+            const student = load().find(s => s.id === id);
+
+            if (id === "") {
+                result.textContent = "Enter your Application ID.";
+            } else if (student) {
+                result.textContent = student.name + " (" + student.domain + "): " + student.status;
+            } else {
+                result.textContent = "No application found with this ID.";
+            }
+        }
+
+        window.addEventListener("storage", function () {
+            if (sid.value) {
+                showStatus();
+            }
+        });
+    </script>
+</body>
+
+</html>
